@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Expresso Manufacturing | Job Sheet</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+
+<div class="modal-bg" id="workEntryModal">
+  <div class="modal">
+    <div class="modal-hdr">
+      <h3>Kaam / Rate Entry (Work)</h3>
+      <button class="close-btn" onclick="closeModal('workEntryModal')">&times;</button>
+    </div>
+    <div class="field">
+      <label>Karigar Select Karein</label>
+      <select id="wKarigarSelect" onchange="onWorkKarigarSelect()"></select>
+    </div>
+    <div class="field">
+      <label>Ya Karigar Ka Naam Likhein</label>
+      <input type="text" id="wKarigarName" placeholder="e.g. SAID BHAI">
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <div class="field"><label>Lot No.</label><input type="text" id="wLotNo" placeholder="e.g. 104"></div>
+      <div class="field"><label>D.No.</label><input type="text" id="wDNo" placeholder="e.g. 2433"></div>
+    </div>
+    <div class="field">
+      <label>Item / Details</label>
+      <input type="text" id="wItem" placeholder="e.g. CUTTING 3 / CARGO">
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+      <div class="field"><label>Pcs (Qty)</label><input type="number" id="wPcs" oninput="calcWorkLive()" placeholder="0"></div>
+      <div class="field"><label>Rate (&#8377;)</label><input type="number" step="0.01" id="wRate" oninput="calcWorkLive()" placeholder="0"></div>
+      <div class="field"><label>Date</label><input type="text" id="wDate" placeholder="DD/MM/YY"></div>
+    </div>
+    <div class="ledger-bal-bar" style="margin-bottom:12px;">
+      <span style="color:var(--muted);font-size:12px;">Total Amount</span>
+      <span id="wLiveAmount" style="font-size:16px;font-weight:800;color:var(--accent);">&#8377;0</span>
+    </div>
+    <button class="btn btn-primary" style="width:100%;" onclick="saveWorkEntry()">Save Work Entry</button>
+  </div>
+</div>
+
+<div class="modal-bg" id="paymentModal">
+  <div class="modal">
+    <div class="modal-hdr">
+      <h3>Paise Diye (Jama Entry)</h3>
+      <button class="close-btn" onclick="closeModal('paymentModal')">&times;</button>
+    </div>
+    <div class="field">
+      <label>Karigar Select Karein</label>
+      <select id="pKarigarSelect" onchange="onPayKarigarSelect()"></select>
+    </div>
+    <div class="field">
+      <label>Ya Karigar Ka Naam</label>
+      <input type="text" id="pKarigarName" placeholder="e.g. SAID BHAI">
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <div class="field"><label>Amount (&#8377;)</label><input type="number" step="0.01" id="pAmount" placeholder="0"></div>
+      <div class="field"><label>Date</label><input type="text" id="pDate" placeholder="DD/MM/YY"></div>
+    </div>
+    <div class="field">
+      <label>Details (Cash / UPI / Note)</label>
+      <input type="text" id="pDetails" placeholder="e.g. CASH SAID BHAI">
+    </div>
+    <button class="btn btn-wa" style="width:100%;" onclick="savePaymentEntry()">Save Jama Entry</button>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<header>
+  <div class="top-row">
+    <div class="brand">
+      <div class="brand-badge">E</div>
+      <div>
+        <h1>Expresso Job Sheet</h1>
+        <small id="subStats">Manufacturing & Karigar Tracker</small>
+      </div>
+    </div>
+    <button class="sync-pill" id="syncPill" onclick="syncNow()">
+      <span class="dot"></span>
+      <span id="syncText">Local Mode</span>
+    </button>
+  </div>
+  <div class="user-bar" id="userBar" style="display:none;">
+    <div class="user-badge">
+      <span id="headerUserName">-</span>
+      <span class="role-chip" id="headerUserRole">-</span>
+    </div>
+    <button class="btn btn-ghost" style="padding:4px 10px;font-size:11px;flex:0 0 auto;" onclick="logoutUser()">Switch / Logout</button>
+  </div>
+  <div class="search-wrap" id="searchBarWrap">
+    <input type="text" id="searchInput" placeholder="Search Lot No, D.No, Fabric, Item, Jobber..." oninput="renderLots()">
+  </div>
+</header>
+
+<!-- VIEW 1: LOTS -->
+<div id="viewLots">
+  <div class="stage-tabs" id="stageTabs"></div>
+  <div class="container" id="lotsList"></div>
+  <button class="fab" onclick="openNewLotModal()">+ New Cutting</button>
+</div>
+
+<!-- VIEW 2: KARIGAR CONTACTS -->
+<div id="viewContacts" style="display:none;">
+  <div class="stage-tabs" id="roleTabs"></div>
+  <div class="container">
+    <button class="btn btn-primary" style="width:100%;margin-bottom:12px;" onclick="openContactModal()">+ Add Karigar / Worker Number</button>
+    <div id="contactsList"></div>
+  </div>
+</div>
+
+<!-- VIEW 3: GOOGLE SHEET SETUP -->
+
+<div id="viewLedger" style="display:none;">
+  <div class="card" style="padding:12px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+      <div>
+        <div style="font-size:15px;font-weight:800;">Karigar Ledger (Hisab)</div>
+        <div style="font-size:11px;color:var(--muted);">Kaam (Rate &times; Qty) aur Jama (Payment)</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn btn-primary" style="padding:8px 12px;font-size:12px;flex:0 0 auto;" onclick="openWorkEntryModal()">+ Kaam / Rate Entry</button>
+        <button class="btn btn-wa" id="btnAddPaymentTop" style="padding:8px 12px;font-size:12px;flex:0 0 auto;display:none;" onclick="openPaymentModal()">+ Paise Diye (Jama)</button>
+      </div>
+    </div>
+    <div class="stage-tabs" id="ledgerKarigarTabs"></div>
+  </div>
+  <div id="ledgerContent"></div>
+</div>
+
+<div id="viewSheet" style="display:none;">
+  <div class="container">
+    <div class="setup-box">
+      <h3>Google Sheet Live Connection</h3>
+      <p>Apne JOB SHEET ko live jodne ke liye Google Apps Script Web App URL yahan paste karein:</p>
+      <div class="fg">
+        <label>Apps Script Web App URL</label>
+        <input type="text" id="sheetUrlInput" placeholder="https://script.google.com/macros/s/.../exec">
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-primary" onclick="saveSheetUrl()">Save & Connect</button>
+        <button class="btn btn-ghost" onclick="syncNow()">Refresh</button>
+      </div>
+      <p id="sheetStatusMsg" style="margin-top:8px;font-size:12px;"></p>
+    </div>
+
+    <div class="setup-box">
+      <h3>2-Minute Setup Steps</h3>
+      <ol style="padding-left:18px;margin:6px 0 12px;">
+        <li>Apni Google Sheet kholein (Computer ya Browser me)</li>
+        <li>Upar menu me <b>Extensions &gt; Apps Script</b> par click karein</li>
+        <li>Puraana code hata kar neeche button se copy kiya hua code paste karein aur Save karein</li>
+        <li><b>Deploy &gt; New deployment &gt; Select type: Web app</b> par click karein</li>
+        <li><b>Who has access: Anyone</b> select karke Deploy karein</li>
+        <li>Jo Web App URL mile use upar paste karke <b>Save & Connect</b> dabayein</li>
+      </ol>
+      <button class="btn btn-wa" style="width:100%;" onclick="copyAppsScript()">Copy Apps Script Code</button>
+    </div>
+  </div>
+</div>
+
+<!-- BOTTOM NAV -->
+<nav class="bottom-nav">
+  <button class="nav-btn active" id="navLots" onclick="switchTab('lots')">
+    <span class="nav-ico">📦</span>
+    <span>Job Lots</span>
+  </button>
+  <button class="nav-btn" id="navLedger" onclick="switchTab('ledger')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+    <span>Ledger</span>
+  </button>
+  <button class="nav-btn" id="navContacts" onclick="switchTab('contacts')">
+    <span class="nav-ico">👷</span>
+    <span>Karigar Numbers</span>
+  </button>
+  <button class="nav-btn" id="navSheet" onclick="switchTab('sheet')">
+    <span class="nav-ico">📊</span>
+    <span>Google Sheet</span>
+  </button>
+</nav>
+
+<!-- MODAL: NEW / EDIT CUTTING LOT -->
+<div class="modal-bg" id="lotModal">
+  <div class="modal">
+    <div class="modal-hdr">
+      <h2 id="lotModalTitle">New Cutting Entry</h2>
+      <button class="close-btn" onclick="closeModal('lotModal')">&times;</button>
+    </div>
+    <input type="hidden" id="editRowNum">
+    <div class="row2">
+      <div class="fg">
+        <label>Date</label>
+        <input type="text" id="fDate" placeholder="DD/MM/YY">
+      </div>
+      <div class="fg">
+        <label>Lot No. *</label>
+        <input type="text" id="fLotNo" placeholder="#85">
+      </div>
+    </div>
+    <div class="row2">
+      <div class="fg">
+        <label>D. No *</label>
+        <input type="text" id="fDNo" placeholder="6774">
+      </div>
+      <div class="fg">
+        <label>Cutting By</label>
+        <input type="text" id="fCuttingBy" placeholder="DHRUV BHAI">
+      </div>
+    </div>
+    <div class="fg">
+      <label>Fabric *</label>
+      <input type="text" id="fFabric" placeholder="SARTIN">
+      <div class="chips">
+        <span class="chip" onclick="setVal('fFabric','SARTIN')">SARTIN</span>
+        <span class="chip" onclick="setVal('fFabric','TWILL')">TWILL</span>
+        <span class="chip" onclick="setVal('fFabric','LINEN')">LINEN</span>
+        <span class="chip" onclick="setVal('fFabric','BROCKEN')">BROCKEN</span>
+        <span class="chip" onclick="setVal('fFabric','KOREAN')">KOREAN</span>
+        <span class="chip" onclick="setVal('fFabric','IMPORTED')">IMPORTED</span>
+      </div>
+    </div>
+    <div class="fg">
+      <label>Item *</label>
+      <input type="text" id="fItem" placeholder="CARGO">
+      <div class="chips">
+        <span class="chip" onclick="setVal('fItem','CARGO')">CARGO</span>
+        <span class="chip" onclick="setVal('fItem','CAPRY')">CAPRY</span>
+        <span class="chip" onclick="setVal('fItem','TROUSER')">TROUSER</span>
+        <span class="chip" onclick="setVal('fItem','CORD SET')">CORD SET</span>
+        <span class="chip" onclick="setVal('fItem','SHIRT')">SHIRT</span>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="fg">
+        <label>Mtr</label>
+        <input type="number" step="any" id="fMtr" placeholder="500" oninput="calcLive()">
+      </div>
+      <div class="fg">
+        <label>Pcs *</label>
+        <input type="number" id="fPcs" placeholder="200" oninput="calcLive()">
+      </div>
+    </div>
+    <div class="row2">
+      <div class="fg">
+        <label>Extra Pcs</label>
+        <input type="number" id="fExtra" placeholder="0" oninput="calcLive()">
+      </div>
+      <div class="fg">
+        <label>Rate (₹/pc)</label>
+        <input type="number" step="any" id="fRate" placeholder="e.g. 45" oninput="calcLive()">
+      </div>
+    </div>
+    <div style="font-size:12px;color:var(--accent);margin:-4px 0 10px;font-weight:600;" id="liveCalcText">
+      Average: 0.00 | Total Pcs: 0
+    </div>
+    <div class="fg">
+      <label>Size Ratio *</label>
+      <input type="text" id="fSizeRatio" placeholder="3,4,5,6XL">
+      <div class="chips">
+        <span class="chip" onclick="setVal('fSizeRatio','L TO XXL')">L TO XXL</span>
+        <span class="chip" onclick="setVal('fSizeRatio','L TO 3XL')">L TO 3XL</span>
+        <span class="chip" onclick="setVal('fSizeRatio','3,4,5,6XL')">3,4,5,6XL</span>
+        <span class="chip" onclick="setVal('fSizeRatio','3,4,5XL')">3,4,5XL</span>
+      </div>
+    </div>
+    <div class="fg">
+      <label>Select Jobber *</label>
+      <div style="display:flex;gap:6px;">
+        <select id="fJobberSelect" onchange="onJobberSelectChange()"></select>
+        <button class="btn btn-ghost" type="button" onclick="quickAddContact('JOBBER','fJobberSelect','fJobber')">+ New</button>
+      </div>
+      <input type="text" id="fJobber" placeholder="Ya Jobber ka naam likhein" style="margin-top:6px;">
+    </div>
+    <div style="display:flex;gap:8px;margin-top:14px;">
+      <button class="btn btn-ghost" onclick="saveLot(false)">Save Only</button>
+      <button class="btn btn-wa" onclick="saveLot(true)">Save & 2 WhatsApp</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: NEXT STAGE / DISPATCH -->
+<div class="modal-bg" id="stageModal">
+  <div class="modal">
+    <div class="modal-hdr">
+      <h2 id="stageModalTitle">Move to Next Stage</h2>
+      <button class="close-btn" onclick="closeModal('stageModal')">&times;</button>
+    </div>
+    <div id="stageLotSummary" style="background:var(--card2);padding:10px;border-radius:10px;font-size:13px;margin-bottom:12px;"></div>
+    <div id="stagePickerWrap" class="fg">
+      <label id="stagePickerLabel">Select Worker</label>
+      <div style="display:flex;gap:6px;">
+        <select id="stageWorkerSelect" onchange="document.getElementById('stageWorkerName').value=this.value"></select>
+        <button class="btn btn-ghost" type="button" id="stageQuickAddBtn">+ New</button>
+      </div>
+      <input type="text" id="stageWorkerName" placeholder="Worker Name" style="margin-top:6px;">
+    </div>
+    <div id="deliveryFieldsWrap" style="display:none;">
+      <div class="row2">
+        <div class="fg">
+          <label>Delivery Date</label>
+          <input type="text" id="fDelDate" placeholder="DD/MM/YY">
+        </div>
+        <div class="fg">
+          <label>Short Pcs</label>
+          <input type="number" id="fShortPcs" placeholder="0">
+        </div>
+      </div>
+      <div class="fg">
+        <label>Chalan No.</label>
+        <input type="text" id="fChalan" placeholder="CH-101">
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:14px;">
+      <button class="btn btn-ghost" id="stageSaveOnlyBtn" onclick="confirmStageMove(false)">Save Only</button>
+      <button class="btn btn-wa" id="stageSaveWaBtn" onclick="confirmStageMove(true)">Save & Send WhatsApp</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: ADD/EDIT CONTACT -->
+<div class="modal-bg" id="contactModal">
+  <div class="modal">
+    <div class="modal-hdr">
+      <h2 id="contactModalTitle">Add Karigar Number</h2>
+      <button class="close-btn" onclick="closeModal('contactModal')">&times;</button>
+    </div>
+    <input type="hidden" id="editContactId">
+    <div class="fg">
+      <label>Department / Role *</label>
+      <select id="cRole">
+        <option value="JOBBER">JOBBER (Stitching)</option>
+        <option value="GAJ BATTON">GAJ BATTON / LUPI</option>
+        <option value="WASHER">WASHER</option>
+        <option value="PRESS PACKING">PRESS PACKING</option>
+        <option value="CUTTING">CUTTING MASTER</option>
+      </select>
+    </div>
+    <div class="fg">
+      <label>Name *</label>
+      <input type="text" id="cName" placeholder="e.g. DHRUV BHAI">
+    </div>
+    <div class="fg">
+      <label>WhatsApp Number (10 digit) *</label>
+      <input type="tel" id="cPhone" placeholder="9876543210">
+    </div>
+    <button class="btn btn-primary" style="width:100%;margin-top:8px;" onclick="saveContact()">Save Number</button>
+  </div>
+</div>
+
+
+<!-- ACCESS OVERLAY -->
+<div class="login-overlay" id="loginOverlay">
+  <div class="login-card">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+      <div class="brand-badge">E</div>
+      <div>
+        <h2 style="margin:0;font-size:18px;">Expresso Channel</h2>
+        <div style="font-size:12px;color:var(--muted);">Apna 10-digit Mobile Number daalein</div>
+      </div>
+    </div>
+    <div class="fg">
+      <label>Mobile Number *</label>
+      <input type="tel" id="loginPhoneInput" maxlength="14" placeholder="9876543210" oninput="onLoginPhoneInput()">
+    </div>
+    <div class="fg" id="loginPinWrap" style="display:none;">
+      <label>Admin PIN *</label>
+      <input type="text" id="loginPinInput" style="-webkit-text-security:disc;" placeholder="Admin PIN daalein">
+    </div>
+    <div id="loginRegisterWrap" style="display:none;background:var(--card2);padding:12px;border-radius:10px;margin-bottom:12px;">
+      <div style="font-size:12px;color:var(--accent);font-weight:700;margin-bottom:8px;">Naya Karigar Registration</div>
+      <div class="fg">
+        <label>Aapka Naam *</label>
+        <input type="text" id="loginRegName" placeholder="e.g. DHRUV BHAI">
+      </div>
+      <div class="fg" style="margin-bottom:0;">
+        <label>Aapka Kaam / Department *</label>
+        <select id="loginRegRole">
+          <option value="CUTTING">CUTTING MASTER</option>
+          <option value="JOBBER">JOBBER (Stitching)</option>
+          <option value="GAJ BATTON">GAJ BATTON / LUPI</option>
+          <option value="WASHER">WASHER</option>
+          <option value="PRESS PACKING">PRESS PACKING</option>
+        </select>
+      </div>
+    </div>
+    <div id="loginErrMsg" style="color:#fca5a5;font-size:12px;margin-bottom:10px;display:none;"></div>
+    <button class="btn btn-primary" style="width:100%;" onclick="submitUserLogin()">Continue</button>
+  </div>
+</div>
+
+<!-- MODAL: 2 WHATSAPP MESSAGES QUEUE -->
+<div class="modal-bg" id="waQueueModal">
+  <div class="modal">
+    <div class="modal-hdr">
+      <h2 id="waQueueTitle">2 WhatsApp Messages Bhejein</h2>
+      <button class="close-btn" onclick="closeModal('waQueueModal')">&times;</button>
+    </div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">
+      Dono button par ek-ek karke click karein:
+    </div>
+    <div id="waQueueList"></div>
+    <button class="btn btn-ghost" style="width:100%;margin-top:4px;" onclick="closeModal('waQueueModal')">Done / Close</button>
+  </div>
+</div>
+
+<script type="text/plain" id="appsScriptSource">// Expresso Clothing - JOB SHEET & KARIGAR LEDGER Live Sync (Google Apps Script)
+// Paste this in your Google Sheet: Extensions > Apps Script > Deploy > New deployment > Web app (Anyone)
+
+const JOB_SHEET_NAME = "JOB SHEET";
+const CONTACTS_SHEET_NAME = "CONTACTS";
+const WORK_SHEET_NAME = "LEDGER_WORK";
+const PAYMENTS_SHEET_NAME = "LEDGER_PAYMENTS";
+
+function doGet(e) {
+  return handleRequest(e);
+}
+
+function doPost(e) {
+  return handleRequest(e);
+}
+
+function handleRequest(e) {
+  try {
+    var action = (e && e.parameter && e.parameter.action) || "list";
+    var body = {};
+    if (e && e.postData && e.postData.contents) {
+      body = JSON.parse(e.postData.contents);
+      if (body.action) action = body.action;
+    }
+
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var result = { ok: true };
+
+    if (action === "list") {
+      result.lots = readLots(ss);
+      result.contacts = readContacts(ss);
+      result.workEntries = readWorkEntries(ss);
+      result.payments = readPayments(ss);
+    } else if (action === "add") {
+      var rowNum = addLot(ss, body.lot);
+      result.row = rowNum;
+      result.lots = readLots(ss);
+    } else if (action === "update") {
+      updateLot(ss, body.row, body.updates);
+      result.lots = readLots(ss);
+    } else if (action === "deleteLot") {
+      deleteLotRow(ss, body.row);
+      result.lots = readLots(ss);
+    } else if (action === "saveContact") {
+      saveContact(ss, body.contact);
+      result.contacts = readContacts(ss);
+    } else if (action === "deleteContact") {
+      deleteContact(ss, body.id || body.row);
+      result.contacts = readContacts(ss);
+    } else if (action === "saveWorkEntry") {
+      saveWorkEntry(ss, body.entry);
+      result.workEntries = readWorkEntries(ss);
+    } else if (action === "deleteWorkEntry") {
+      deleteWorkEntry(ss, body.id);
+      result.workEntries = readWorkEntries(ss);
+    } else if (action === "savePayment") {
+      savePayment(ss, body.payment);
+      result.payments = readPayments(ss);
+    } else if (action === "deletePayment") {
+      deletePayment(ss, body.id);
+      result.payments = readPayments(ss);
+    } else {
+      result = { ok: false, error: "Unknown action: " + action };
+    }
+
+    return ContentService
+      .createTextOutput(JSON.stringify(result))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ ok: false, error: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function getJobSheet(ss) {
+  var sheet = ss.getSheetByName(JOB_SHEET_NAME);
+  if (!sheet) sheet = ss.getSheets()[0];
+  return sheet;
+}
+
+function getContactsSheet(ss) {
+  var sheet = ss.getSheetByName(CONTACTS_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(CONTACTS_SHEET_NAME);
+    sheet.appendRow(["ID", "ROLE", "NAME", "PHONE"]);
+  }
+  return sheet;
+}
+
+function getWorkSheet(ss) {
+  var sheet = ss.getSheetByName(WORK_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(WORK_SHEET_NAME);
+    sheet.appendRow(["ID", "DATE", "KARIGAR", "LOT NO", "D.NO", "ITEM", "PCS", "RATE", "AMOUNT"]);
+  }
+  return sheet;
+}
+
+function getPaymentsSheet(ss) {
+  var sheet = ss.getSheetByName(PAYMENTS_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(PAYMENTS_SHEET_NAME);
+    sheet.appendRow(["ID", "DATE", "KARIGAR", "AMOUNT", "DETAILS"]);
+  }
+  return sheet;
+}
+
+function readLots(ss) {
+  var sheet = getJobSheet(ss);
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  var lastCol = Math.max(19, sheet.getLastColumn());
+  var values = sheet.getRange(2, 1, lastRow - 1, lastCol).getDisplayValues();
+  var lots = [];
+  for (var i = 0; i < values.length; i++) {
+    var r = values[i];
+    var fabric = (r[0] || "").trim();
+    var item = (r[2] || "").trim();
+    var lotNo = (r[6] || "").trim();
+    var jobber = (r[11] || "").trim();
+    if (lotNo.toUpperCase() === "TOTAL") continue;
+    if (!fabric && !item && !lotNo && !jobber) continue;
+    lots.push({
+      row: i + 2,
+      fabric: r[0],
+      cuttingBy: r[1],
+      item: r[2],
+      mtr: r[3],
+      average: r[4],
+      date: r[5],
+      lotNo: r[6],
+      pcs: r[7],
+      extra: r[8],
+      totalPcs: r[9],
+      dNo: r[10],
+      jobber: r[11],
+      sizeRatio: r[12],
+      gajBatton: r[13],
+      washer: r[14],
+      pressPacking: r[15],
+      deliveryDate: r[16],
+      shortPcs: r[17],
+      chalan: r[18],
+      rate: r[19] || ""
+    });
+  }
+  return lots.reverse();
+}
+
+function addLot(ss, lot) {
+  var sheet = getJobSheet(ss);
+  var lastRow = sheet.getLastRow();
+  var targetRow = lastRow + 1;
+  var totalRow = -1;
+
+  if (lastRow >= 2) {
+    var colG = sheet.getRange(2, 7, lastRow - 1, 1).getDisplayValues();
+    var colA = sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
+    var colC = sheet.getRange(2, 3, lastRow - 1, 1).getDisplayValues();
+    for (var i = 0; i < colG.length; i++) {
+      var gVal = (colG[i][0] || "").trim().toUpperCase();
+      if (gVal === "TOTAL") {
+        totalRow = i + 2;
+        break;
+      }
+    }
+    var searchLimit = totalRow > 0 ? totalRow - 2 : colG.length;
+    for (var j = 0; j < searchLimit; j++) {
+      if (!(colA[j][0] || "").trim() && !(colC[j][0] || "").trim() && !(colG[j][0] || "").trim()) {
+        targetRow = j + 2;
+        break;
+      }
+    }
+    if (targetRow > lastRow && totalRow > 0) {
+      sheet.insertRowBefore(totalRow);
+      targetRow = totalRow;
+    }
+  }
+
+  var rowData = [
+    lot.fabric || "",
+    lot.cuttingBy || "",
+    lot.item || "",
+    lot.mtr || "",
+    "=IFERROR(D" + targetRow + "/H" + targetRow + ",0)",
+    lot.date || "",
+    lot.lotNo || "",
+    Number(lot.pcs) || 0,
+    Number(lot.extra) || 0,
+    "=H" + targetRow + "+I" + targetRow,
+    lot.dNo || "",
+    lot.jobber || "",
+    lot.sizeRatio || "",
+    lot.gajBatton || "",
+    lot.washer || "",
+    lot.pressPacking || "",
+    lot.deliveryDate || "",
+    lot.shortPcs || "",
+    lot.chalan || "",
+    lot.rate || ""
+  ];
+
+  sheet.getRange(targetRow, 1, 1, 20).setValues([rowData]);
+  return targetRow;
+}
+
+function updateLot(ss, rowNum, updates) {
+  var sheet = getJobSheet(ss);
+  var colMap = {
+    fabric: 1, cuttingBy: 2, item: 3, mtr: 4, date: 6, lotNo: 7,
+    pcs: 8, extra: 9, dNo: 11, jobber: 12, sizeRatio: 13,
+    gajBatton: 14, washer: 15, pressPacking: 16,
+    deliveryDate: 17, shortPcs: 18, chalan: 19, rate: 20
+  };
+  for (var key in updates) {
+    if (colMap[key]) {
+      sheet.getRange(Number(rowNum), colMap[key]).setValue(updates[key]);
+    }
+  }
+}
+
+function deleteLotRow(ss, rowNum) {
+  var sheet = getJobSheet(ss);
+  sheet.deleteRow(Number(rowNum));
+}
+
+function readContacts(ss) {
+  var sheet = getContactsSheet(ss);
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  var vals = sheet.getRange(2, 1, lastRow - 1, 4).getDisplayValues();
+  var list = [];
+  for (var i = 0; i < vals.length; i++) {
+    if (!vals[i][2] && !vals[i][3]) continue;
+    list.push({
+      row: i + 2,
+      id: vals[i][0] || ("c_" + (i + 2)),
+      role: vals[i][1],
+      name: vals[i][2],
+      phone: vals[i][3]
+    });
+  }
+  return list;
+}
+
+function saveContact(ss, c) {
+  var sheet = getContactsSheet(ss);
+  var lastRow = sheet.getLastRow();
+  if (c.id && lastRow >= 2) {
+    var ids = sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
+    for (var i = 0; i < ids.length; i++) {
+      if (ids[i][0] === c.id) {
+        sheet.getRange(i + 2, 1, 1, 4).setValues([[c.id, c.role, c.name, c.phone]]);
+        return;
+      }
+    }
+  }
+  var newId = c.id || ("c_" + new Date().getTime());
+  sheet.appendRow([newId, c.role, c.name, c.phone]);
+}
+
+function deleteContact(ss, idOrRow) {
+  var sheet = getContactsSheet(ss);
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return;
+  var ids = sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
+  for (var i = 0; i < ids.length; i++) {
+    if (ids[i][0] === String(idOrRow) || (i + 2) === Number(idOrRow)) {
+      sheet.deleteRow(i + 2);
+      return;
+    }
+  }
+}
+
+function readWorkEntries(ss) {
+  var sheet = getWorkSheet(ss);
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  var vals = sheet.getRange(2, 1, lastRow - 1, 9).getDisplayValues();
+  var list = [];
+  for (var i = 0; i < vals.length; i++) {
+    if (!vals[i][2] && !vals[i][5]) continue;
+    list.push({
+      id: vals[i][0] || ("w_" + (i + 2)),
+      date: vals[i][1],
+      karigar: vals[i][2],
+      lotNo: vals[i][3],
+      dNo: vals[i][4],
+      item: vals[i][5],
+      pcs: Number(vals[i][6]) || 0,
+      rate: Number(vals[i][7]) || 0,
+      amount: Number(vals[i][8]) || 0
+    });
+  }
+  return list;
+}
+
+function saveWorkEntry(ss, w) {
+  var sheet = getWorkSheet(ss);
+  var newId = w.id || ("w_" + new Date().getTime());
+  var pcs = Number(w.pcs) || 0;
+  var rate = Number(w.rate) || 0;
+  var amount = Number(w.amount) || (pcs * rate);
+  sheet.appendRow([newId, w.date || "", w.karigar || "", w.lotNo || "", w.dNo || "", w.item || "", pcs, rate, amount]);
+}
+
+function deleteWorkEntry(ss, id) {
+  var sheet = getWorkSheet(ss);
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return;
+  var ids = sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
+  for (var i = 0; i < ids.length; i++) {
+    if (ids[i][0] === String(id)) {
+      sheet.deleteRow(i + 2);
+      return;
+    }
+  }
+}
+
+function readPayments(ss) {
+  var sheet = getPaymentsSheet(ss);
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  var vals = sheet.getRange(2, 1, lastRow - 1, 5).getDisplayValues();
+  var list = [];
+  for (var i = 0; i < vals.length; i++) {
+    if (!vals[i][2] && !vals[i][3]) continue;
+    list.push({
+      id: vals[i][0] || ("p_" + (i + 2)),
+      date: vals[i][1],
+      karigar: vals[i][2],
+      amount: Number(vals[i][3]) || 0,
+      details: vals[i][4]
+    });
+  }
+  return list;
+}
+
+function savePayment(ss, p) {
+  var sheet = getPaymentsSheet(ss);
+  var newId = p.id || ("p_" + new Date().getTime());
+  sheet.appendRow([newId, p.date || "", p.karigar || "", Number(p.amount) || 0, p.details || ""]);
+}
+
+function deletePayment(ss, id) {
+  var sheet = getPaymentsSheet(ss);
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return;
+  var ids = sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
+  for (var i = 0; i < ids.length; i++) {
+    if (ids[i][0] === String(id)) {
+      sheet.deleteRow(i + 2);
+      return;
+    }
+  }
+}
+</script>
+
+<script src="app.js"></script>
+<script src="ledger.js"></script>
+</body>
+</html>
+
